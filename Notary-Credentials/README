@@ -1,0 +1,311 @@
+# Legal Document Notarization Smart Contract
+A blockchain-based smart contract for notarizing legal documents on the Stacks blockchain using Clarity.
+
+## Overview
+This smart contract enables authorized notaries to notarize legal documents on the blockchain, providing an immutable and transparent record of document authenticity. The system supports document verification, revocation, and comprehensive audit trails.
+
+## Features
+-  **Authorized Notary Management**: Contract owner can add and revoke notary authorizations
+-  **Document Notarization**: Authorized notaries can notarize documents with cryptographic hashes
+-  **Document Verification**: Anyone can verify document authenticity and status
+-  **Document Revocation**: Document owners and notaries can revoke documents with reasons
+-  **Audit Trail**: Complete verification history and notary statistics
+-  **Access Control**: Role-based permissions for different operations
+
+## Contract Architecture
+### Data Structures
+#### Authorized Notaries
+```clarity
+{
+    active: bool,
+    license-number: (string-ascii 50),
+    authorized-at: uint,
+    documents-notarized: uint
+}
+```
+
+#### Notarized Documents
+```clarity
+{
+    document-id: uint,
+    owner: principal,
+    notary: principal,
+    notarized-at: uint,
+    status: (string-ascii 20),
+    metadata-uri: (optional (string-ascii 256)),
+    revoked: bool,
+    revoked-at: (optional uint),
+    revocation-reason: (optional (string-ascii 256))
+}
+```
+
+## Error Codes
+| Code | Constant | Description |
+|------|----------|-------------|
+| u100 | err-owner-only | Only contract owner can perform this action |
+| u101 | err-not-authorized | Caller is not authorized |
+| u102 | err-document-exists | Document already exists |
+| u103 | err-document-not-found | Document not found |
+| u104 | err-invalid-hash | Invalid document hash |
+| u105 | err-already-notary | Principal is already a notary |
+| u106 | err-not-notary | Principal is not a notary |
+| u107 | err-invalid-status | Invalid document status |
+| u108 | err-invalid-input | Invalid input parameter |
+| u109 | err-invalid-principal | Invalid principal address |
+
+## Public Functions
+### Notary Management (Owner Only)
+
+#### `add-notary`
+Adds a new authorized notary to the system.
+
+```clarity
+(add-notary (notary principal) (license-number (string-ascii 50)))
+```
+
+**Parameters:**
+- `notary`: Principal address of the notary
+- `license-number`: Notary's license number (must not be empty)
+
+**Returns:** `(ok true)` on success
+
+**Requirements:**
+- Must be called by contract owner
+- Notary must not already be authorized
+- License number must be valid (non-empty)
+
+---
+
+#### `revoke-notary`
+Revokes authorization from a notary.
+
+```clarity
+(revoke-notary (notary principal))
+```
+
+**Parameters:**
+- `notary`: Principal address to revoke
+
+**Returns:** `(ok true)` on success
+
+**Requirements:**
+- Must be called by contract owner
+- Notary must be currently authorized
+
+---
+
+### Document Operations
+#### `notarize-document`
+Notarizes a document on the blockchain.
+
+```clarity
+(notarize-document 
+    (document-hash (buff 32))
+    (owner principal)
+    (metadata-uri (optional (string-ascii 256))))
+```
+
+**Parameters:**
+- `document-hash`: SHA-256 hash of the document (32 bytes)
+- `owner`: Principal address of the document owner
+- `metadata-uri`: Optional URI to document metadata (IPFS, Arweave, etc.)
+
+**Returns:** `(ok document-id)` - The unique document ID
+
+**Requirements:**
+- Must be called by an authorized and active notary
+- Document hash must be valid (non-zero)
+- Owner must be a valid principal
+- Document must not already exist
+- Metadata URI must be valid if provided
+
+---
+
+#### `revoke-document`
+Revokes a previously notarized document.
+
+```clarity
+(revoke-document 
+    (document-hash (buff 32))
+    (reason (string-ascii 256)))
+```
+
+**Parameters:**
+- `document-hash`: Hash of the document to revoke
+- `reason`: Reason for revocation (must not be empty)
+
+**Returns:** `(ok true)` on success
+
+**Requirements:**
+- Must be called by the document owner or notary
+- Document must exist and not be already revoked
+- Reason must be provided
+
+---
+
+#### `verify-document`
+Verifies a document and logs the verification.
+
+```clarity
+(verify-document (document-hash (buff 32)))
+```
+
+**Parameters:**
+- `document-hash`: Hash of the document to verify
+
+**Returns:** `(ok document-data)` - Complete document information
+
+**Requirements:**
+- Document must exist
+
+**Note:** This function logs each verification attempt for audit purposes.
+---
+
+## Read-Only Functions
+### `is-authorized-notary`
+Checks if a principal is an authorized and active notary.
+
+```clarity
+(is-authorized-notary (notary principal))
+```
+
+**Returns:** `true` if authorized and active, `false` otherwise
+
+---
+
+### `get-notary-info`
+Retrieves complete information about a notary.
+
+```clarity
+(get-notary-info (notary principal))
+```
+
+**Returns:** `(ok (some notary-data))` or `(ok none)`
+
+---
+
+### `get-document-by-hash`
+Retrieves document information by its hash.
+
+```clarity
+(get-document-by-hash (document-hash (buff 32)))
+```
+
+**Returns:** `(ok (some document-data))` or `(ok none)`
+
+---
+
+### `get-document-by-id`
+Retrieves document information by its ID.
+
+```clarity
+(get-document-by-id (document-id uint))
+```
+
+**Returns:** `(ok (some document-data))` or `(ok none)`
+
+---
+
+### `is-document-valid`
+Checks if a document exists and is valid (not revoked).
+
+```clarity
+(is-document-valid (document-hash (buff 32)))
+```
+
+**Returns:** `(ok true)` if valid, `(ok false)` otherwise
+---
+
+### `get-verification-count`
+Gets the number of times a specific verifier has verified a document.
+
+```clarity
+(get-verification-count 
+    (document-hash (buff 32)) 
+    (verifier principal))
+```
+
+**Returns:** `(ok (some count))` or `(ok none)`
+
+---
+
+### `get-notary-count`
+Returns the total number of notaries ever added.
+
+```clarity
+(get-notary-count)
+```
+
+**Returns:** `(ok count)`
+
+---
+
+### `get-document-count`
+Returns the total number of documents notarized.
+
+```clarity
+(get-document-count)
+```
+
+**Returns:** `(ok count)`
+---
+
+### `get-contract-owner`
+Returns the contract owner's principal.
+
+```clarity
+(get-contract-owner)
+```
+**Returns:** `(ok principal)`
+---
+
+### `is-contract-owner`
+Checks if the caller is the contract owner.
+
+```clarity
+(is-contract-owner)
+```
+
+**Returns:** `(ok true)` or `(ok false)`
+---
+
+## Usage Examples
+### Example 1: Adding a Notary
+```clarity
+;; Contract owner adds a new notary
+(contract-call? .notary-contract add-notary 
+    'SP2J6ZY48GV1EZ5V2V5RB9MP66SW86PYKKNRV9EJ7
+    "NY-LICENSE-12345")
+```
+
+### Example 2: Notarizing a Document
+```clarity
+;; Authorized notary notarizes a document
+(contract-call? .notary-contract notarize-document 
+    0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef
+    'SP2J6ZY48GV1EZ5V2V5RB9MP66SW86PYKKNRV9EJ7
+    (some "ipfs://QmX..."))
+```
+
+### Example 3: Verifying a Document
+```clarity
+;; Anyone can verify a document
+(contract-call? .notary-contract verify-document 
+    0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef)
+```
+
+### Example 4: Revoking a Document
+```clarity
+;; Owner or notary revokes a document
+(contract-call? .notary-contract revoke-document 
+    0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef
+    "Document contains errors")
+```
+
+## Security Considerations
+1. **Access Control**: Only the contract owner can manage notaries
+2. **Document Integrity**: Documents are identified by cryptographic hashes
+3. **Immutable Records**: Once notarized, the original record remains on-chain forever
+4. **Audit Trail**: All verifications are logged with timestamps
+5. **Revocation Rights**: Only document owners and notaries can revoke documents
+6. **Input Validation**: All inputs are validated before processing
